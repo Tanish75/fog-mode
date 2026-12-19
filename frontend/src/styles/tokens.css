@@ -1,0 +1,30 @@
+:root {
+  /* Core Surfaces */
+  --color-paper: #F4EFE4;
+  --color-card: #FFFDF7;
+  --color-zebra: #FAF6EA;
+  --color-alert-bg: #FFF7DC;
+
+  /* Ink & Rules */
+  --color-ink: #14171A;
+  --color-muted: #6B6F73;
+  --color-rule: #D9D2C3;
+
+  /* Indian Railways Structural & Verdict Colors */
+  --color-railway-yellow: #FFC72C;
+  --color-railway-blue: #0B3C73;
+  --color-stamp-red: #C62828;
+  --color-stamp-orange: #C2410C;
+  --color-stamp-amber: #8A5A00;
+  --color-safe-green: #1E7B4F;
+
+  /* Typography */
+  --font-display: 'Barlow Condensed', 'Mukta', sans-serif;
+  --font-sans: 'Hanken Grotesk', 'Mukta', system-ui, sans-serif;
+  --font-mono-chip: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Spacing & Shape (8px grid) */
+  --radius-card: 6px;
+  --radius-chip: 999px;
+  --shadow-ticket: 4px 4px 0 #14171A;
+}

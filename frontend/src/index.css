@@ -1,0 +1,66 @@
+@import './styles/tokens.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-shadow {
+  box-shadow: var(--shadow-ticket);
+}
+
+/* Ticket notched left/right edges via CSS radial-gradient mask */
+.ticket-notched {
+  -webkit-mask-image:
+    radial-gradient(circle at 0 58%, transparent 11px, #000 11.5px),
+    radial-gradient(circle at 100% 58%, transparent 11px, #000 11.5px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle at 0 58%, transparent 11px, #000 11.5px),
+    radial-gradient(circle at 100% 58%, transparent 11px, #000 11.5px);
+  mask-composite: intersect;
+}
+
+.red-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #C62828,
+    #C62828 6px,
+    #E57373 6px,
+    #E57373 12px
+  );
+}
+
+@keyframes stampThud {
+  0% {
+    opacity: 0.2;
+    transform: rotate(-6deg) scale(1.15);
+  }
+  100% {
+    opacity: 0.9;
+    transform: rotate(-6deg) scale(1);
+  }
+}
+
+.stamp-thud {
+  animation: stampThud 180ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp-thud {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}

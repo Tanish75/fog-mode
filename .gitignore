@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+**/dist/
+.aws-sam/
+**/.aws-sam/
+coverage/
+**/coverage/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+samconfig.toml
+
+# Temporary & OS files
+*.log
+*.mp4
+scripts/raw/
+.DS_Store
+Thumbs.db
+scripts/scenarios.mjs
+playwright-report/
+test-results/

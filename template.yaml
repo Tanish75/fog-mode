@@ -1,0 +1,268 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Fog Mode - Full-stack AWS Serverless backend (API Gateway, Lambda TypeScript,
+  S3 Timetable Store, DynamoDB Delays/Alerts/Config/Events, EventBridge 1m, SNS, SQS DLQ).
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 20
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        TIMETABLE_BUCKET: !Ref TimetableBucket
+        DELAYS_TABLE: !Ref DelaysTable
+        ALERTS_TABLE: !Ref AlertsTable
+        CONFIG_TABLE: !Ref ConfigTable
+        EVENTS_TABLE: !Ref EventsTable
+        ALERT_TOPIC_ARN: !Ref FogAlertTopic
+        ALLOWED_ORIGIN: "*"
+
+Resources:
+  TimetableBucket:
+    Type: AWS::S3::Bucket
+
+  DelaysTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: trainNo
+          AttributeType: S
+        - AttributeName: stationCode
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trainNo
+          KeyType: HASH
+        - AttributeName: stationCode
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alertId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: alertId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  ConfigTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: configKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: configKey
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: eventGroup
+          AttributeType: S
+        - AttributeName: eventId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: eventGroup
+          KeyType: HASH
+        - AttributeName: eventId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  FogAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: FogMode Connection Alerts
+
+  DelayUpdaterDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 604800
+
+  DelayUpdaterDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Alerts when DelayUpdaterFunction sends a failed invocation to DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt DelayUpdaterDLQ.QueueName
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+
+  FogModeHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/api.ts
+    Properties:
+      CodeUri: services/api/
+      Handler: api.handler
+      MemorySize: 1024
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref TimetableBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DelaysTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConfigTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogAlertTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Subscribe
+                - sns:ListSubscriptionsByTopic
+                - sns:GetSubscriptionAttributes
+                - sns:Unsubscribe
+              Resource: !Ref FogAlertTopic
+      Events:
+        GetHealth:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /health, Method: GET }
+        SearchTrains:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /trains/search, Method: GET }
+        GetTrain:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: '/trains/{number}', Method: GET }
+        SearchStations:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /stations/search, Method: GET }
+        GetStationTrains:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: '/stations/{code}/trains', Method: GET }
+        GetDelay:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: '/delay/{trainNo}/{stationCode}', Method: GET }
+        CheckConnection:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /connection/check, Method: POST }
+        CreateAlert:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /alerts, Method: POST }
+        GetAlert:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: '/alerts/{id}', Method: GET }
+        TestAlert:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: '/alerts/{id}/test', Method: POST }
+        UnsubscribeAlert:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: '/alerts/{id}/unsubscribe', Method: GET }
+        GetFogConfig:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /config/fog, Method: GET }
+        PutFogConfig:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /config/fog, Method: PUT }
+        GetEvents:
+          Type: HttpApi
+          Properties: { ApiId: !Ref FogModeHttpApi, Path: /events, Method: GET }
+
+  DelayUpdaterFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - src/handlers/delayUpdater.ts
+    Properties:
+      CodeUri: services/api/
+      Handler: delayUpdater.handler
+      MemorySize: 512
+      DeadLetterQueue:
+        Type: SQS
+        TargetArn: !GetAtt DelayUpdaterDLQ.Arn
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref TimetableBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DelaysTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AlertsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref ConfigTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogAlertTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:ListSubscriptionsByTopic
+                - sns:GetSubscriptionAttributes
+              Resource: !Ref FogAlertTopic
+      Events:
+        EveryMinuteSweep:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+            Name: FogModeDelayUpdater1m
+            Description: Simulates corridor fog delays and evaluates active SNS alerts every minute
+            Enabled: true
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API Gateway endpoint URL
+    Value: !Sub "https://${FogModeHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  TimetableBucketName:
+    Description: S3 bucket holding 5,212 Indian Railways train timetables
+    Value: !Ref TimetableBucket
+  AlertTopicArn:
+    Description: SNS Topic ARN for missed-connection email alerts
+    Value: !Ref FogAlertTopic
