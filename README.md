@@ -8,8 +8,7 @@ In December and January, dense fog across the Indo-Gangetic plain delays trains 
 
 ## Live Deployment
 
-- **Frontend (Amazon S3 Static Website):** http://fog-mode-ui-314944603749.s3-website.ap-south-1.amazonaws.com
-- **Backend API (Amazon API Gateway HTTP API):** https://u21l3xz978.execute-api.ap-south-1.amazonaws.com
+- **Live Web App (Amazon S3):** http://fog-mode-ui-314944603749.s3-website.ap-south-1.amazonaws.com
 
 ---
 
